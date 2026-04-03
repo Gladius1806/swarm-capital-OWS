@@ -1,0 +1,18 @@
+{
+  "name": "swarmcapital-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "concurrently \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
+    "dev:frontend": "npm run dev --prefix frontend",
+    "dev:backend": "npm run dev --prefix backend",
+    "build": "npm run build --prefix frontend",
+    "health": "node -e \"fetch('http://localhost:8787/api/health').then(r=>r.json()).then(d=>console.log(d)).catch(e=>{console.error(e.message);process.exit(1)})\"",
+    "vercel:preview": "npx vercel --cwd frontend",
+    "vercel:prod": "npx vercel --cwd frontend --prod"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "vercel": "^50.39.0"
+  }
+}
