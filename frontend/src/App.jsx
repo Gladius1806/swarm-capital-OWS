@@ -65,7 +65,7 @@ const initialMessages = [
   {
     id: 'msg-2',
     actor: 'member',
-    text: 'Pool policy acknowledged. Max allocation per transaction is 10%.',
+    text: 'Pool policy acknowledged. Max allocation per transaction is controlled by governance.',
     timestamp: '09:43',
   },
 ]
@@ -79,7 +79,7 @@ const initialFlowState = {
 
 function App() {
   const [isScanning, setIsScanning] = useState(false)
-  const [demoMode, setDemoMode] = useState(true)
+  const [demoMode, setDemoMode] = useState(false)
   const [policyLimit, setPolicyLimit] = useState(10)
   const [messages, setMessages] = useState(initialMessages)
   const [proposals, setProposals] = useState([])
@@ -122,7 +122,7 @@ function App() {
         poolAddress: POOLS['eip155:8453'].poolAddress,
         stablecoin: 'USDC',
         tokenAddress: POOLS['eip155:8453'].tokens.USDC,
-        allocationPercent: 10,
+        allocationPercent: policyLimit,
         amount: 150000,
         expectedApy: '16.8%',
         strategy: 'Concentrated stablecoin carry with protected rebalancing',
@@ -141,7 +141,7 @@ function App() {
       poolAddress: pool.poolAddress,
       stablecoin,
       tokenAddress: pool.tokens[stablecoin],
-      allocationPercent: 8 + Math.floor(Math.random() * 3),
+      allocationPercent: policyLimit,
       amount: 100000 + Math.floor(Math.random() * 70000),
       expectedApy: `${(12 + Math.random() * 8).toFixed(1)}%`,
       strategy:
@@ -262,6 +262,7 @@ function App() {
       }
       const opportunity = {
         ...result.opportunity,
+        allocationPercent: policyLimit,
         status: 'pending',
         createdLabel: new Date(result.opportunity.createdAt).toLocaleTimeString('tr-TR', {
           hour: '2-digit',
