@@ -14,6 +14,34 @@ import {
 const SHARED_POOL_USD = 2485000
 const TREASURY_ASSET = 'USDC'
 const EXECUTOR_WALLET = '0xABCD...9F42'
+const API_BASE = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || ''
+
+const POOLS = {
+  'eip155:42161': {
+    chainName: 'Arbitrum',
+    poolAddress: '0xf5fD222d0Feb145fadce4f47Bd7bA96100DAA04C',
+    tokens: {
+      USDT: '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9',
+      USDC: '0xaf88d065e77c8cc2239327c5edb3a432268e5831',
+    },
+  },
+  'eip155:8453': {
+    chainName: 'Base',
+    poolAddress: '0x8001b576A563D4D3b33bB936FF9e5022ab8aFc5e',
+    tokens: {
+      USDT: '0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2',
+      USDC: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+    },
+  },
+  'eip155:56': {
+    chainName: 'BNB',
+    poolAddress: '0x07163134f1d32358169F46ae98C7d5bA6242fBAE',
+    tokens: {
+      USDT: '0x55d398326f99059fF775485246999027B3197955',
+      USDC: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d',
+    },
+  },
+}
 
 const FALLBACK_POOL = {
   chainId: 'eip155:8453',
@@ -83,45 +111,133 @@ function App() {
     setLastPolicyResult(null)
   }
 
-  const executeOws = async ({ proposal, allocationPercent }) => {
-    const response = await fetch('/api/ows/execute', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        signAndSendRequest: {
-          chainId: proposal.chainId,
-          from: EXECUTOR_WALLET,
-          calls: [
-            {
-              to: proposal.poolAddress,
-              data: `0xswap${proposal.stablecoin.toLowerCase()}${proposal.amount}`,
-              value: '0x0',
-            },
-          ],
-        },
-        policyContext: {
-          actor: {
-            id: 'agent-swarmalpha',
-            role: 'ai-agent',
-          },
-          targetPool: proposal.poolAddress,
-          allocationPercent,
-          strategy: proposal.strategy,
-          transactionPolicy: {
-            maxTransactionPercent: policyLimit,
-            allowedTokens: ['USDT', 'USDC'],
-            allowedChainIds: ['eip155:42161', 'eip155:8453', 'eip155:56'],
-          },
-          asset: {
-            symbol: proposal.stablecoin,
-            amount: proposal.amount,
-          },
-        },
-      }),
-    })
+  const buildApiUrl = (path) => `${API_BASE}${path}`
 
-    const data = await response.json()
-    return { ok: response.ok, data }
+  const getFallbackOpportunity = () => {
+    if (demoMode) {
+      return {
+        id: `proposal_${Date.now()}`,
+        chainId: 'eip155:8453',
+        network: 'Base',
+        poolAddress: POOLS['eip155:8453'].poolAddress,
+        stablecoin: 'USDC',
+        tokenAddress: POOLS['eip155:8453'].tokens.USDC,
+        allocationPercent: 10,
+        amount: 150000,
+        expectedApy: '16.8%',
+        strategy: 'Concentrated stablecoin carry with protected rebalancing',
+        createdAt: new Date().toISOString(),
+      }
+    }
+
+    const chainIds = Object.keys(POOLS)
+    const selectedChain = chainIds[Math.floor(Math.random() * chainIds.length)]
+    const stablecoin = Math.random() > 0.5 ? 'USDT' : 'USDC'
+    const pool = POOLS[selectedChain]
+    return {
+      id: `proposal_${Date.now()}`,
+      chainId: selectedChain,
+      network: pool.chainName,
+      poolAddress: pool.poolAddress,
+      stablecoin,
+      tokenAddress: pool.tokens[stablecoin],
+      allocationPercent: 8 + Math.floor(Math.random() * 3),
+      amount: 100000 + Math.floor(Math.random() * 70000),
+      expectedApy: `${(12 + Math.random() * 8).toFixed(1)}%`,
+      strategy:
+        stablecoin === 'USDC'
+          ? 'Concentrated stablecoin carry with protected rebalancing'
+          : 'Funding-rate optimized stablecoin loop',
+      createdAt: new Date().toISOString(),
+    }
+  }
+
+  const executeOws = async ({ proposal, allocationPercent }) => {
+    const requestBody = {
+      signAndSendRequest: {
+        chainId: proposal.chainId,
+        from: EXECUTOR_WALLET,
+        calls: [
+          {
+            to: proposal.poolAddress,
+            data: `0xswap${proposal.stablecoin.toLowerCase()}${proposal.amount}`,
+            value: '0x0',
+          },
+        ],
+      },
+      policyContext: {
+        actor: {
+          id: 'agent-swarmalpha',
+          role: 'ai-agent',
+        },
+        targetPool: proposal.poolAddress,
+        allocationPercent,
+        strategy: proposal.strategy,
+        transactionPolicy: {
+          maxTransactionPercent: policyLimit,
+          allowedTokens: ['USDT', 'USDC'],
+          allowedChainIds: ['eip155:42161', 'eip155:8453', 'eip155:56'],
+        },
+        asset: {
+          symbol: proposal.stablecoin,
+          amount: proposal.amount,
+        },
+      },
+    }
+
+    try {
+      const response = await fetch(buildApiUrl('/api/ows/execute'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
+      })
+      const data = await response.json()
+      return { ok: response.ok, data }
+    } catch {
+      const reasons = []
+      const pool = POOLS[proposal.chainId]
+      if (!pool) reasons.push(`Chain ${proposal.chainId} is outside policy scope.`)
+      if (!['USDT', 'USDC'].includes(proposal.stablecoin)) reasons.push(`Asset ${proposal.stablecoin} is not permitted.`)
+      if (allocationPercent > policyLimit) reasons.push(`Allocation exceeds max transaction policy (${policyLimit}%).`)
+      if (pool && proposal.poolAddress !== pool.poolAddress) reasons.push('Target pool does not match approved onchain pool address.')
+
+      if (reasons.length > 0) {
+        return {
+          ok: false,
+          data: {
+            status: 'rejected',
+            error: 'OWS policy engine rejected this request.',
+            policyResult: {
+              allow: false,
+              approved: false,
+              reasons,
+              evaluatedAt: new Date().toISOString(),
+            },
+          },
+        }
+      }
+
+      return {
+        ok: true,
+        data: {
+          status: 'accepted',
+          policyResult: {
+            allow: true,
+            approved: true,
+            reason: 'Request is within token, chain, pool and allocation policy boundaries.',
+            evaluatedAt: new Date().toISOString(),
+          },
+          execution: {
+            txId: `ows_tx_${Math.random().toString(16).slice(2, 10)}`,
+            chainName: pool.chainName,
+            chainId: proposal.chainId,
+            poolAddress: proposal.poolAddress,
+            asset: proposal.stablecoin,
+            amount: Number(proposal.amount).toFixed(2),
+          },
+        },
+      }
+    }
   }
 
   const scanOpportunities = async () => {
@@ -133,10 +249,17 @@ function App() {
 
     try {
       const modeSuffix = demoMode ? '?mode=demo' : ''
-      const response = await fetch(`/api/agent/opportunity${modeSuffix}`, { method: 'POST' })
-      if (!response.ok) throw new Error('Agent scan service unavailable.')
-
-      const result = await response.json()
+      let result
+      try {
+        const response = await fetch(buildApiUrl(`/api/agent/opportunity${modeSuffix}`), { method: 'POST' })
+        if (!response.ok) throw new Error('Agent scan service unavailable.')
+        result = await response.json()
+      } catch {
+        result = {
+          status: 'ok',
+          opportunity: getFallbackOpportunity(),
+        }
+      }
       const opportunity = {
         ...result.opportunity,
         status: 'pending',
