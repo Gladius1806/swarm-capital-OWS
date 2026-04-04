@@ -126,19 +126,27 @@ npm run health
 
 Suggested tracks:
 
-- `Agent Spend Governance & Identity`
-- `Multi-Agent Systems & Autonomous Economies`
+- `The Commons` - Group coordination and shared capital
+- `The Network` - Agent-to-agent coordination
+- `The Exchange` - Autonomous trading and markets (optional third)
 
 One-line judge summary:
 
 > SwarmCapital lets AI propose pooled stablecoin trades while OWS enforces policy-gated execution, proving that autonomous finance can be powerful **and** safe.
+
+Judge demo steps (60 seconds):
+
+1. Click `Scan Opportunities`
+2. Click `Approve Latest Proposal` (happy path)
+3. Click `Rogue Agent Test` (policy-deny proof)
+4. Change `Max Allocation Policy` slider and re-run
 
 ## Submission Checklist
 
 - [ ] `npm run dev` runs successfully
 - [ ] Happy path demo works end-to-end
 - [ ] Rogue Agent Test visibly blocks unsafe allocation
-- [ ] Demo mode set to deterministic before recording
+- [ ] Demo mode selected intentionally (randomized or deterministic)
 - [ ] 90-second pitch + 3-minute live demo ready
 - [ ] 30-second hype video exported
 - [ ] GitHub repo is public
